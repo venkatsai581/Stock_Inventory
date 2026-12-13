@@ -1,54 +1,39 @@
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
+const HttpError = require("../utils/httpError");
 
-// Verify whether the user is logged in
+// Verify that the request carries a valid token for an active account
 const protect = async (req, res, next) => {
+    const [scheme, token] = (req.headers.authorization || "").split(" ");
+
+    if (scheme !== "Bearer" || !token) {
+        throw new HttpError(401, "Not authorized. Please login.");
+    }
+
+    let decoded;
     try {
-        const authHeader = req.headers.authorization;
-
-        if (!authHeader || !authHeader.startsWith("Bearer ")) {
-            return res.status(401).json({
-                success: false,
-                message: "Not authorized. Please login."
-            });
-        }
-
-        const token = authHeader.split(" ")[1];
-
-        const decoded = jwt.verify(token, process.env.JWT_SECRET);
-
-        const user = await User.findById(decoded.id).select("-password");
-
-        if (!user) {
-            return res.status(401).json({
-                success: false,
-                message: "User account not found"
-            });
-        }
-
-        req.user = user;
-        next();
-    } catch (error) {
-        return res.status(401).json({
-            success: false,
-            message: "Invalid or expired token"
-        });
-    }
-};
-
-// Allow only Admin users
-const adminOnly = (req, res, next) => {
-    if (req.user && req.user.role === "admin") {
-        return next();
+        decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ["HS256"] });
+    } catch {
+        throw new HttpError(401, "Invalid or expired token. Please login again.");
     }
 
-    return res.status(403).json({
-        success: false,
-        message: "Access denied. Admin permission required."
-    });
+    // The role is always read from the database, never trusted from the token
+    const user = await User.findById(decoded.id);
+
+    if (!user || !user.isActive || user.tokenVersion !== decoded.tv) {
+        throw new HttpError(401, "Your session is no longer valid. Please login again.");
+    }
+
+    req.user = user;
+    next();
 };
 
-module.exports = {
-    protect,
-    adminOnly
+// Allow only the listed roles
+const allowRoles = (...roles) => (req, res, next) => {
+    if (!roles.includes(req.user?.role)) {
+        throw new HttpError(403, "Access denied. Admin permission required.");
+    }
+    next();
 };
+
+module.exports = { protect, adminOnly: allowRoles("admin"), allowRoles };

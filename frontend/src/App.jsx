@@ -1,83 +1,69 @@
-import {
-    BrowserRouter,
-    Routes,
-    Route,
-    Navigate,
-    Outlet
-} from "react-router-dom";
-
-import { AuthProvider } from "./context/AuthContext";
-
-import Sidebar from "./components/Sidebar";
-import Header from "./components/Header";
-import ProtectedRoute from "./components/ProtectedRoute";
-
+import { lazy, Suspense } from "react";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { AuthProvider, useAuth } from "./context/AuthContext";
+import { ToastProvider } from "./context/ToastContext";
+import Layout from "./components/Layout";
 import Login from "./pages/Login";
-import Dashboard from "./pages/Dashboard";
 import Products from "./pages/Products";
-import Categories from "./pages/Categories";
-import Suppliers from "./pages/Suppliers";
+import Directory from "./pages/Directory";
 import StockManagement from "./pages/StockManagement";
 import Transactions from "./pages/Transactions";
+import Users from "./pages/Users";
+import Account from "./pages/Account";
 
-// Main application layout
-const MainLayout = () => {
-    return (
-        <div className="sp-app-layout">
-            <Sidebar />
+// The dashboard carries the chart library, so it is loaded separately
+const Dashboard = lazy(() => import("./pages/Dashboard"));
 
-            <div className="sp-main-area">
-                <Header />
+const AppRoutes = () => {
+    const { user, loading, offline, retry, isAdmin } = useAuth();
 
-                <main className="sp-page-content">
-                    <Outlet />
-                </main>
+    if (loading) return <div className="splash">Loading StockPilot...</div>;
+
+    if (offline) {
+        return (
+            <div className="splash">
+                <p>Cannot reach the server.</p>
+                <button type="button" className="btn primary" onClick={retry}>Try again</button>
             </div>
-        </div>
-    );
-};
+        );
+    }
 
-// Application routes
-const App = () => {
+    if (!user) {
+        return (
+            <Routes>
+                <Route path="/login" element={<Login />} />
+                <Route path="*" element={<Navigate to="/login" replace />} />
+            </Routes>
+        );
+    }
+
     return (
-        <AuthProvider>
-            <BrowserRouter>
-
-                <Routes>
-
-                    {/* Public login page */}
-                    <Route
-                        path="/login"
-                        element={<Login />}
-                    />
-
-                    {/* Protected application pages */}
-                    <Route
-                        element={
-                            <ProtectedRoute>
-                                <MainLayout />
-                            </ProtectedRoute>
-                        }
-                    >
-                        <Route path="/" element={<Dashboard />} />
-                        <Route path="/products" element={<Products />} />
-                        <Route path="/categories" element={<Categories />} />
-                        <Route path="/suppliers" element={<Suppliers />} />
-                        <Route path="/stock" element={<StockManagement />} />
-                        <Route path="/transactions" element={<Transactions />} />
-                    </Route>
-
-                    {/* Unknown routes */}
-                    <Route
-                        path="*"
-                        element={<Navigate to="/" replace />}
-                    />
-
-                </Routes>
-
-            </BrowserRouter>
-        </AuthProvider>
+        <Routes>
+            <Route element={<Layout />}>
+                <Route path="/" element={
+                    <Suspense fallback={<p className="empty">Loading dashboard...</p>}><Dashboard /></Suspense>
+                } />
+                <Route path="/products" element={<Products />} />
+                <Route path="/categories" element={<Directory key="categories" kind="categories" />} />
+                <Route path="/suppliers" element={<Directory key="suppliers" kind="suppliers" />} />
+                <Route path="/stock" element={<StockManagement />} />
+                <Route path="/transactions" element={<Transactions />} />
+                {isAdmin && <Route path="/users" element={<Users />} />}
+                <Route path="/account" element={<Account />} />
+            </Route>
+            <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
     );
 };
+
+const App = () => (
+    <BrowserRouter>
+        <AuthProvider>
+            <ToastProvider>
+                <AppRoutes />
+            </ToastProvider>
+        </AuthProvider>
+    </BrowserRouter>
+);
 
 export default App;

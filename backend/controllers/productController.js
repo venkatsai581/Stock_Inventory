@@ -1,173 +1,88 @@
 const Product = require("../models/Product");
+const StockTransaction = require("../models/StockTransaction");
+const { Category, Supplier } = require("../models/catalog");
+const { runAtomic } = require("../config/db");
+const { ensureEntry } = require("../utils/catalogSync");
+const escapeRegex = require("../utils/escapeRegex");
+const STATUS = require("../utils/stockStatus");
+const HttpError = require("../utils/httpError");
 
-// CREATE PRODUCT
+const normaliseCatalog = async (data) => {
+    if (data.category !== undefined) data.category = await ensureEntry(Category, data.category);
+    if (data.supplier !== undefined) data.supplier = await ensureEntry(Supplier, data.supplier);
+};
+
 const createProduct = async (req, res) => {
-    try {
-        const product = await Product.create(req.body);
+    const data = { ...req.data };
 
-        res.status(201).json({
-            success: true,
-            message: "Product created successfully",
-            data: product
-        });
-
-    } catch (error) {
-        if (error.code === 11000) {
-            return res.status(409).json({
-                success: false,
-                message: "A product with this SKU already exists"
-            });
-        }
-
-        if (error.name === "ValidationError") {
-            return res.status(400).json({
-                success: false,
-                message: error.message
-            });
-        }
-
-        res.status(500).json({
-            success: false,
-            message: "Failed to create product"
-        });
+    if (await Product.exists({ sku: data.sku.toUpperCase() })) {
+        throw new HttpError(409, "That SKU is already in use");
     }
+    await normaliseCatalog(data);
+
+    const product = await runAtomic(async (session) => {
+        const [created] = await Product.create([data], { session });
+
+        // Opening stock is part of the history too
+        if (created.quantity > 0) {
+            await StockTransaction.create([{
+                product: created._id,
+                productName: created.name,
+                sku: created.sku,
+                type: "IN",
+                quantity: created.quantity,
+                previousQuantity: 0,
+                newQuantity: created.quantity,
+                note: "Opening stock",
+                performedBy: req.user._id,
+                performedByName: req.user.name
+            }], { session });
+        }
+        return created;
+    });
+
+    res.status(201).json({ success: true, message: "Product created successfully", data: product });
 };
 
-// GET ALL PRODUCTS
 const getProducts = async (req, res) => {
-    try {
-        const products = await Product.find().sort({
-            createdAt: -1
-        });
+    const { search, category, supplier, status } = req.data;
+    const filter = { ...(status && STATUS[status]) };
 
-        res.status(200).json({
-            success: true,
-            count: products.length,
-            data: products
-        });
-
-    } catch (error) {
-        res.status(500).json({
-            success: false,
-            message: "Failed to fetch products"
-        });
+    if (category) filter.category = category;
+    if (supplier) filter.supplier = supplier;
+    if (search) {
+        const pattern = new RegExp(escapeRegex(search), "i");
+        filter.$or = [{ name: pattern }, { sku: pattern }];
     }
+
+    const products = await Product.find(filter).sort({ createdAt: -1 });
+    res.json({ success: true, count: products.length, data: products });
 };
 
-// GET SINGLE PRODUCT
 const getProductById = async (req, res) => {
-    try {
-        const product = await Product.findById(req.params.id);
-
-        if (!product) {
-            return res.status(404).json({
-                success: false,
-                message: "Product not found"
-            });
-        }
-
-        res.status(200).json({
-            success: true,
-            data: product
-        });
-
-    } catch (error) {
-        const invalidId = error.name === "CastError";
-
-        res.status(invalidId ? 400 : 500).json({
-            success: false,
-            message: invalidId
-                ? "Invalid product ID"
-                : "Failed to fetch product"
-        });
-    }
+    const product = await Product.findById(req.params.id);
+    if (!product) throw new HttpError(404, "Product not found");
+    res.json({ success: true, data: product });
 };
 
-// UPDATE PRODUCT
 const updateProduct = async (req, res) => {
-    try {
-        const product = await Product.findByIdAndUpdate(
-            req.params.id,
-            req.body,
-            {
-                new: true,
-                runValidators: true
-            }
-        );
+    const product = await Product.findById(req.params.id);
+    if (!product) throw new HttpError(404, "Product not found");
 
-        if (!product) {
-            return res.status(404).json({
-                success: false,
-                message: "Product not found"
-            });
-        }
+    const data = { ...req.data };
+    await normaliseCatalog(data);
 
-        res.status(200).json({
-            success: true,
-            message: "Product updated successfully",
-            data: product
-        });
+    // Only declared fields are applied; quantity is not one of them
+    product.set(data);
+    await product.save();
 
-    } catch (error) {
-        if (error.code === 11000) {
-            return res.status(409).json({
-                success: false,
-                message: "A product with this SKU already exists"
-            });
-        }
-
-        if (
-            error.name === "ValidationError" ||
-            error.name === "CastError"
-        ) {
-            return res.status(400).json({
-                success: false,
-                message: error.message
-            });
-        }
-
-        res.status(500).json({
-            success: false,
-            message: "Failed to update product"
-        });
-    }
+    res.json({ success: true, message: "Product updated successfully", data: product });
 };
 
-// DELETE PRODUCT
 const deleteProduct = async (req, res) => {
-    try {
-        const product = await Product.findByIdAndDelete(
-            req.params.id
-        );
-
-        if (!product) {
-            return res.status(404).json({
-                success: false,
-                message: "Product not found"
-            });
-        }
-
-        res.status(200).json({
-            success: true,
-            message: "Product deleted successfully"
-        });
-
-    } catch (error) {
-        const invalidId = error.name === "CastError";
-
-        res.status(invalidId ? 400 : 500).json({
-            success: false,
-            message: invalidId
-                ? "Invalid product ID"
-                : "Failed to delete product"
-        });
-    }
+    const product = await Product.findByIdAndDelete(req.params.id);
+    if (!product) throw new HttpError(404, "Product not found");
+    res.json({ success: true, message: "Product deleted successfully" });
 };
 
-module.exports = {
-    createProduct,
-    getProducts,
-    getProductById,
-    updateProduct,
-    deleteProduct
-};
+module.exports = { createProduct, getProducts, getProductById, updateProduct, deleteProduct };

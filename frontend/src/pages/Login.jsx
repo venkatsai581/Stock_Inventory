@@ -1,116 +1,76 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { Package, Eye, EyeOff, LogIn } from "lucide-react";
+import { Package, Eye, EyeOff } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import useFetch from "../hooks/useFetch";
+import API, { errorMessage } from "../services/api";
+import { Alert } from "../components/ui";
 
 const Login = () => {
-    const navigate = useNavigate();
-    const { login } = useAuth();
+    const { startSession } = useAuth();
+    const status = useFetch("/auth/status");
+    const setup = status.data?.setupRequired;
 
-    const [email, setEmail] = useState("");
-    const [password, setPassword] = useState("");
-    const [showPassword, setShowPassword] = useState(false);
+    const [form, setForm] = useState({ name: "", email: "", password: "" });
+    const [show, setShow] = useState(false);
     const [error, setError] = useState("");
-    const [loading, setLoading] = useState(false);
+    const [busy, setBusy] = useState(false);
 
-    const handleSubmit = async (e) => {
+    const change = (e) => setForm({ ...form, [e.target.name]: e.target.value });
+
+    const submit = async (e) => {
         e.preventDefault();
-
         setError("");
-        setLoading(true);
-
+        setBusy(true);
         try {
-            await login(email.trim(), password);
-            navigate("/", { replace: true });
-        } catch (err) {
-            setError(
-                err.response?.data?.message ||
-                "Unable to login. Please try again."
+            const { name, email, password } = form;
+            const response = await API.post(
+                setup ? "/auth/register" : "/auth/login",
+                setup ? { name, email, password } : { email, password }
             );
-        } finally {
-            setLoading(false);
+            startSession(response.data);
+        } catch (err) {
+            setError(errorMessage(err, "Unable to login."));
+            setBusy(false);
         }
     };
 
     return (
         <div className="login-page">
             <div className="login-card">
+                <div className="login-logo"><Package size={30} /></div>
+                <h1>StockPilot</h1>
+                <p>{setup ? "Welcome! Create the first administrator account." : "Login to your inventory dashboard"}</p>
 
-                <div className="login-logo">
-                    <div className="login-logo-icon">
-                        <Package size={30} />
-                    </div>
+                <Alert>{error || status.error}</Alert>
 
-                    <h1>StockPilot</h1>
-                    <p>Inventory Management System</p>
-                </div>
+                <form className="form" onSubmit={submit}>
+                    {setup && (
+                        <label>Your name
+                            <input name="name" value={form.name} onChange={change} maxLength={60} autoComplete="name" required />
+                        </label>
+                    )}
 
-                <div className="login-heading">
-                    <h2>Welcome Back!</h2>
-                    <p>Login to access your dashboard</p>
-                </div>
+                    <label>Email address
+                        <input type="email" name="email" value={form.email} onChange={change} autoComplete="username" required />
+                    </label>
 
-                {error && (
-                    <div className="login-error">
-                        {error}
-                    </div>
-                )}
-
-                <form onSubmit={handleSubmit}>
-
-                    <div className="login-form-group">
-                        <label>Email Address</label>
-
-                        <input
-                            type="email"
-                            placeholder="Enter your email"
-                            value={email}
-                            onChange={(e) => setEmail(e.target.value)}
-                            required
-                        />
-                    </div>
-
-                    <div className="login-form-group">
-                        <label>Password</label>
-
-                        <div className="password-input-wrapper">
-                            <input
-                                type={showPassword ? "text" : "password"}
-                                placeholder="Enter your password"
-                                value={password}
-                                onChange={(e) => setPassword(e.target.value)}
-                                required
-                            />
-
-                            <button
-                                type="button"
-                                className="password-toggle"
-                                onClick={() => setShowPassword(!showPassword)}
-                            >
-                                {showPassword ? (
-                                    <EyeOff size={19} />
-                                ) : (
-                                    <Eye size={19} />
-                                )}
+                    <label>Password
+                        <span className="password-field">
+                            <input type={show ? "text" : "password"} name="password" value={form.password} onChange={change}
+                                minLength={setup ? 8 : undefined}
+                                autoComplete={setup ? "new-password" : "current-password"} required />
+                            <button type="button" className="icon-btn" onClick={() => setShow(!show)}
+                                aria-label={show ? "Hide password" : "Show password"}>
+                                {show ? <EyeOff size={18} /> : <Eye size={18} />}
                             </button>
-                        </div>
-                    </div>
+                        </span>
+                        {setup && <small>At least 8 characters</small>}
+                    </label>
 
-                    <button
-                        type="submit"
-                        className="login-button"
-                        disabled={loading}
-                    >
-                        {loading ? "Logging in..." : "Login to StockPilot"}
-                        {!loading && <LogIn size={18} />}
+                    <button type="submit" className="btn primary block" disabled={busy || status.loading}>
+                        {busy ? "Please wait..." : setup ? "Create admin account" : "Login"}
                     </button>
-
                 </form>
-
-                <p className="login-footer">
-                    Secure Inventory Management
-                </p>
-
             </div>
         </div>
     );

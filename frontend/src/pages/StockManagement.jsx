@@ -1,432 +1,147 @@
-
-import { useEffect, useState } from "react";
-import {
-    Boxes,
-    Package,
-    ArrowDownToLine,
-    ArrowUpFromLine,
-    RefreshCw
-} from "lucide-react";
-import API from "../services/api";
+import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { ArrowDownToLine, ArrowUpFromLine } from "lucide-react";
+import { useToast } from "../context/ToastContext";
+import useFetch from "../hooks/useFetch";
+import API, { errorMessage } from "../services/api";
+import { dateTime, stockStatus } from "../utils/format";
+import { Alert, PageHeader, StatusBadge, TypeBadge } from "../components/ui";
 
 function StockManagement() {
-    const [products, setProducts] = useState([]);
-    const [transactions, setTransactions] = useState([]);
+    const toast = useToast();
+    const [params] = useSearchParams();
+    const products = useFetch("/products");
+    const history = useFetch("/stock/transactions", { limit: 8 });
 
-    const [productId, setProductId] = useState("");
+    // Nothing is preselected (unless arriving from an alert) to avoid updating the wrong item
+    const [productId, setProductId] = useState(params.get("product") || "");
     const [type, setType] = useState("IN");
     const [quantity, setQuantity] = useState("");
     const [note, setNote] = useState("");
-
-    const [loading, setLoading] = useState(true);
-    const [submitting, setSubmitting] = useState(false);
-    const [message, setMessage] = useState("");
+    const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
 
-    // Fetch products and transaction history
-    const fetchData = async () => {
-        try {
-            setLoading(true);
-            setError("");
+    const list = [...(products.data?.data || [])].sort((a, b) => a.name.localeCompare(b.name));
+    const selected = list.find((p) => p._id === productId);
+    const amount = Number(quantity);
+    const valid = Number.isInteger(amount) && amount > 0;
+    const after = selected && valid ? selected.quantity + (type === "IN" ? amount : -amount) : null;
 
-            const [productResponse, transactionResponse] =
-                await Promise.all([
-                    API.get("/products"),
-                    API.get("/stock/transactions")
-                ]);
+    const refresh = () => Promise.all([products.reload(), history.reload()]);
 
-            const productList = productResponse.data.data || [];
-            setProducts(productList);
-            setTransactions(transactionResponse.data.data || []);
-
-            // Select the first product automatically
-            if (productList.length > 0) {
-                setProductId((currentId) => {
-                    const exists = productList.some(
-                        (product) => product._id === currentId
-                    );
-
-                    return exists ? currentId : productList[0]._id;
-                });
-            } else {
-                setProductId("");
-            }
-
-        } catch (err) {
-            setError(
-                err.response?.data?.message ||
-                "Unable to load stock information."
-            );
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    useEffect(() => {
-        fetchData();
-    }, []);
-
-    // Find selected product
-    const selectedProduct = products.find(
-        (product) => product._id === productId
-    );
-
-    // Handle stock movement
-    const handleSubmit = async (e) => {
+    const submit = async (e) => {
         e.preventDefault();
-
-        setMessage("");
         setError("");
+        if (!selected) return setError("Please select a product.");
+        if (!valid) return setError("Enter a positive whole number.");
 
-        const enteredQuantity = Number(quantity);
-
-        if (!productId) {
-            setError("Please select a product.");
-            return;
-        }
-
-        if (
-            !Number.isInteger(enteredQuantity) ||
-            enteredQuantity <= 0
-        ) {
-            setError("Please enter a valid positive whole number.");
-            return;
-        }
-
-        if (
-            type === "OUT" &&
-            enteredQuantity > Number(selectedProduct?.quantity || 0)
-        ) {
-            setError("Insufficient stock available.");
-            return;
-        }
-
+        setBusy(true);
         try {
-            setSubmitting(true);
-
-            const endpoint =
-                type === "IN" ? "/stock/in" : "/stock/out";
-
-            const response = await API.post(endpoint, {
-                productId,
-                quantity: enteredQuantity,
-                note
-            });
-
-            setMessage(response.data.message);
-
+            const response = await API.post(`/stock/${type.toLowerCase()}`, { productId, quantity: amount, note });
+            toast(response.data.message);
             setQuantity("");
             setNote("");
-
-            // Refresh product quantities and transaction history
-            await fetchData();
-
         } catch (err) {
-            setError(
-                err.response?.data?.message ||
-                "Stock operation failed."
-            );
-        } finally {
-            setSubmitting(false);
+            setError(errorMessage(err, "Stock operation failed."));
         }
+        await refresh();
+        setBusy(false);
     };
 
-    const totalUnits = products.reduce(
-        (total, product) =>
-            total + (Number(product.quantity) || 0),
-        0
-    );
-
     return (
-        <div className="stock-page">
+        <>
+            <PageHeader title="Stock Management" subtitle="Record stock received and stock issued"
+                onRefresh={refresh} loading={products.loading} />
+            <Alert>{error || products.error || history.error}</Alert>
 
-            {/* Page Heading */}
-            <div className="page-heading">
-                <div>
-                    <h1>Stock Management</h1>
-                    <p>Manage stock-in and stock-out operations.</p>
-                </div>
-
-                <button
-                    className="refresh-btn"
-                    onClick={fetchData}
-                    disabled={loading}
-                >
-                    <RefreshCw size={17} />
-                    Refresh
-                </button>
-            </div>
-
-            {/* Summary Cards */}
-            <div className="stock-summary">
-
-                <div className="stock-summary-card">
-                    <Package size={25} />
-                    <div>
-                        <h3>{products.length}</h3>
-                        <p>Total Products</p>
-                    </div>
-                </div>
-
-                <div className="stock-summary-card">
-                    <Boxes size={25} />
-                    <div>
-                        <h3>{totalUnits.toLocaleString("en-IN")}</h3>
-                        <p>Total Stock Units</p>
-                    </div>
-                </div>
-
-                <div className="stock-summary-card">
-                    <ArrowDownToLine size={25} />
-                    <div>
-                        <h3>
-                            {transactions.filter(
-                                (item) => item.type === "IN"
-                            ).length}
-                        </h3>
-                        <p>Stock In Records</p>
-                    </div>
-                </div>
-
-                <div className="stock-summary-card">
-                    <ArrowUpFromLine size={25} />
-                    <div>
-                        <h3>
-                            {transactions.filter(
-                                (item) => item.type === "OUT"
-                            ).length}
-                        </h3>
-                        <p>Stock Out Records</p>
-                    </div>
-                </div>
-
-            </div>
-
-            {/* Messages */}
-            {message && (
-                <div className="stock-success">{message}</div>
-            )}
-
-            {error && (
-                <div className="stock-error">{error}</div>
-            )}
-
-            {/* Stock Form */}
-            <div className="stock-form-card">
-                <h2>Update Stock</h2>
-                <p>Add new inventory or remove existing stock.</p>
-
-                {loading ? (
-                    <p>Loading products...</p>
-                ) : products.length === 0 ? (
-                    <p>No products available. Add a product first.</p>
-                ) : (
-                    <form onSubmit={handleSubmit}>
-
-                        <div className="stock-form-grid">
-
-                            <div className="form-group">
-                                <label>Select Product</label>
-
-                                <select
-                                    value={productId}
-                                    onChange={(e) =>
-                                        setProductId(e.target.value)
-                                    }
-                                    required
-                                >
-                                    {products.map((product) => (
-                                        <option
-                                            key={product._id}
-                                            value={product._id}
-                                        >
-                                            {product.name} ({product.sku})
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
-
-                            <div className="form-group">
-                                <label>Operation Type</label>
-
-                                <select
-                                    value={type}
-                                    onChange={(e) =>
-                                        setType(e.target.value)
-                                    }
-                                >
-                                    <option value="IN">Stock In</option>
-                                    <option value="OUT">Stock Out</option>
-                                </select>
-                            </div>
-
-                            <div className="form-group">
-                                <label>Quantity</label>
-
-                                <input
-                                    type="number"
-                                    min="1"
-                                    step="1"
-                                    placeholder="Enter quantity"
-                                    value={quantity}
-                                    onChange={(e) =>
-                                        setQuantity(e.target.value)
-                                    }
-                                    required
-                                />
-                            </div>
-
-                            <div className="form-group">
-                                <label>Reason / Note</label>
-
-                                <input
-                                    type="text"
-                                    placeholder="Example: New stock received"
-                                    value={note}
-                                    onChange={(e) =>
-                                        setNote(e.target.value)
-                                    }
-                                />
-                            </div>
-
+            <div className="columns">
+                <section className="card">
+                    <h2>Update stock</h2>
+                    <form className="form" onSubmit={submit}>
+                        <div className="segmented" role="group" aria-label="Operation type">
+                            <button type="button" aria-pressed={type === "IN"} onClick={() => setType("IN")}>
+                                <ArrowDownToLine size={17} /> Stock In
+                            </button>
+                            <button type="button" aria-pressed={type === "OUT"} onClick={() => setType("OUT")}>
+                                <ArrowUpFromLine size={17} /> Stock Out
+                            </button>
                         </div>
 
-                        {selectedProduct && (
-                            <div className="current-stock">
-                                Current Stock:
-                                <strong>
-                                    {" "}{selectedProduct.quantity} units
-                                </strong>
-                            </div>
+                        <label>Product
+                            <select value={selected ? productId : ""} onChange={(e) => setProductId(e.target.value)} required>
+                                <option value="" disabled>{products.loading && !products.data ? "Loading..." : "Choose a product"}</option>
+                                {list.map((p) => (
+                                    <option key={p._id} value={p._id}>{p.name} ({p.sku}), {p.quantity} in stock</option>
+                                ))}
+                            </select>
+                        </label>
+
+                        <label>Quantity
+                            <input type="number" min="1" step="1" value={quantity} required
+                                max={type === "OUT" ? selected?.quantity : 1000000}
+                                onChange={(e) => setQuantity(e.target.value)} />
+                        </label>
+
+                        <label>Reason / note
+                            <input value={note} maxLength={200} placeholder="e.g. Purchase order received"
+                                onChange={(e) => setNote(e.target.value)} />
+                        </label>
+
+                        {selected && (
+                            <p className="hint">
+                                Current stock: <strong>{selected.quantity}</strong>
+                                {after !== null && <> → after this: <strong className={after < 0 ? "danger-text" : ""}>{after}</strong></>}
+                            </p>
                         )}
 
-                        <button
-                            type="submit"
-                            className="stock-submit-btn"
-                            disabled={submitting}
-                        >
-                            {submitting
-                                ? "Processing..."
-                                : type === "IN"
-                                    ? "Add Stock"
-                                    : "Remove Stock"}
+                        <button type="submit" className="btn primary block" disabled={busy || (after !== null && after < 0)}>
+                            {busy ? "Processing..." : type === "IN" ? "Add stock" : "Remove stock"}
                         </button>
-
                     </form>
-                )}
-            </div>
+                </section>
 
-            {/* Product Stock Table */}
-            <div className="stock-table-card">
-                <h2>Current Product Stock</h2>
-
-                <div className="table-responsive">
-                    <table>
-                        <thead>
-                            <tr>
-                                <th>Product</th>
-                                <th>SKU</th>
-                                <th>Current Quantity</th>
-                                <th>Reorder Level</th>
-                                <th>Status</th>
-                            </tr>
-                        </thead>
-
-                        <tbody>
-                            {products.map((product) => {
-                                const lowStock =
-                                    Number(product.quantity) <=
-                                    Number(product.reorderLevel);
-
-                                return (
-                                    <tr key={product._id}>
-                                        <td>{product.name}</td>
-                                        <td>{product.sku}</td>
-                                        <td>{product.quantity}</td>
-                                        <td>{product.reorderLevel}</td>
-                                        <td>
-                                            <span className={
-                                                lowStock
-                                                    ? "stock-badge low"
-                                                    : "stock-badge available"
-                                            }>
-                                                {lowStock
-                                                    ? "Low Stock"
-                                                    : "Available"}
-                                            </span>
-                                        </td>
-                                    </tr>
-                                );
-                            })}
-
-                            {products.length === 0 && !loading && (
-                                <tr>
-                                    <td colSpan="5">
-                                        No products available.
-                                    </td>
-                                </tr>
-                            )}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
-            {/* Recent Transactions */}
-            <div className="stock-table-card">
-                <h2>Recent Stock Movements</h2>
-
-                <div className="table-responsive">
-                    <table>
-                        <thead>
-                            <tr>
-                                <th>Product</th>
-                                <th>SKU</th>
-                                <th>Type</th>
-                                <th>Quantity</th>
-                                <th>Previous</th>
-                                <th>New Stock</th>
-                                <th>Date</th>
-                            </tr>
-                        </thead>
-
-                        <tbody>
-                            {transactions.slice(0, 10).map((item) => (
-                                <tr key={item._id}>
-                                    <td>{item.productName}</td>
-                                    <td>{item.sku}</td>
-                                    <td>
-                                        <span className={
-                                            item.type === "IN"
-                                                ? "stock-badge available"
-                                                : "stock-badge low"
-                                        }>
-                                            {item.type}
-                                        </span>
-                                    </td>
-                                    <td>{item.quantity}</td>
-                                    <td>{item.previousQuantity}</td>
-                                    <td>{item.newQuantity}</td>
-                                    <td>
-                                        {new Date(
-                                            item.createdAt
-                                        ).toLocaleDateString("en-IN")}
-                                    </td>
-                                </tr>
+                <section className="card">
+                    <h2>Recent movements</h2>
+                    {history.data?.data.length ? (
+                        <ul className="list">
+                            {history.data.data.map((t) => (
+                                <li key={t._id}>
+                                    <div>
+                                        <strong>{t.productName}</strong>
+                                        <small>{dateTime(t.createdAt)}</small>
+                                    </div>
+                                    <TypeBadge type={t.type} />
+                                    <strong>{t.previousQuantity} → {t.newQuantity}</strong>
+                                </li>
                             ))}
-
-                            {transactions.length === 0 && !loading && (
-                                <tr>
-                                    <td colSpan="7">
-                                        No stock movements recorded yet.
-                                    </td>
-                                </tr>
-                            )}
-                        </tbody>
-                    </table>
-                </div>
+                        </ul>
+                    ) : (
+                        <p className="muted">{history.loading ? "Loading..." : "No stock movements yet."}</p>
+                    )}
+                </section>
             </div>
 
-        </div>
+            <section className="card">
+                <h2>Current stock</h2>
+                <table className="table">
+                    <thead>
+                        <tr><th>Product</th><th>SKU</th><th>Quantity</th><th>Reorder level</th><th>Status</th></tr>
+                    </thead>
+                    <tbody>
+                        {list.map((p) => (
+                            <tr key={p._id}>
+                                <td data-label="Product"><strong>{p.name}</strong></td>
+                                <td data-label="SKU">{p.sku}</td>
+                                <td data-label="Quantity">{p.quantity}</td>
+                                <td data-label="Reorder level">{p.reorderLevel}</td>
+                                <td data-label="Status"><StatusBadge status={stockStatus(p)} /></td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+                {!products.loading && list.length === 0 && <p className="empty">No products yet.</p>}
+            </section>
+        </>
     );
 }
 

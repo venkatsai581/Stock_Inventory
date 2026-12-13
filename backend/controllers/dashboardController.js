@@ -1,54 +1,45 @@
-
 const Product = require("../models/Product");
+const StockTransaction = require("../models/StockTransaction");
+const STATUS = require("../utils/stockStatus");
 
-// Get dashboard statistics and stock alerts
+// The database does the arithmetic, so this stays fast as data grows
 const getDashboardStats = async (req, res) => {
-    try {
-        const products = await Product.find().sort({ name: 1 });
+    const value = { $multiply: ["$price", "$quantity"] };
 
-        const totalProducts = products.length;
+    const [totals, categories, lowStockProducts, outOfStockProducts, recentTransactions] =
+        await Promise.all([
+            Product.aggregate([{ $group: {
+                _id: null,
+                totalProducts: { $sum: 1 },
+                totalQuantity: { $sum: "$quantity" },
+                inventoryValue: { $sum: value }
+            } }]),
+            Product.aggregate([
+                { $group: { _id: "$category", value: { $sum: value }, units: { $sum: "$quantity" } } },
+                { $sort: { value: -1 } },
+                { $limit: 8 }
+            ]),
+            Product.find(STATUS.low).sort({ quantity: 1 }),
+            Product.find(STATUS.out).sort({ name: 1 }),
+            StockTransaction.find().sort({ createdAt: -1 }).limit(6)
+        ]);
 
-        const totalQuantity = products.reduce(
-            (total, product) => total + Number(product.quantity || 0),
-            0
-        );
+    const { totalProducts = 0, totalQuantity = 0, inventoryValue = 0 } = totals[0] || {};
 
-        const inventoryValue = products.reduce(
-            (total, product) =>
-                total + Number(product.price || 0) * Number(product.quantity || 0),
-            0
-        );
-
-        const outOfStockProducts = products.filter(
-            product => Number(product.quantity) === 0
-        );
-
-        const lowStockProducts = products.filter(
-            product =>
-                Number(product.quantity) > 0 &&
-                Number(product.quantity) <= Number(product.reorderLevel || 0)
-        );
-
-        res.status(200).json({
-            success: true,
-            stats: {
-                totalProducts,
-                totalQuantity,
-                inventoryValue,
-                lowStockCount: lowStockProducts.length,
-                outOfStockCount: outOfStockProducts.length
-            },
-            lowStockProducts,
-            outOfStockProducts
-        });
-
-    } catch (error) {
-        res.status(500).json({
-            success: false,
-            message: "Unable to load dashboard statistics",
-            error: error.message
-        });
-    }
+    res.json({
+        success: true,
+        stats: {
+            totalProducts,
+            totalQuantity,
+            inventoryValue: Math.round(inventoryValue * 100) / 100,
+            lowStockCount: lowStockProducts.length,
+            outOfStockCount: outOfStockProducts.length
+        },
+        categories: categories.map((c) => ({ name: c._id, value: Math.round(c.value * 100) / 100, units: c.units })),
+        lowStockProducts,
+        outOfStockProducts,
+        recentTransactions
+    });
 };
 
 module.exports = { getDashboardStats };

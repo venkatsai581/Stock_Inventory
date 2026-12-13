@@ -1,246 +1,113 @@
+import { useState } from "react";
+import { ArrowDownToLine, ArrowUpFromLine, History, Download } from "lucide-react";
+import { useToast } from "../context/ToastContext";
+import useFetch from "../hooks/useFetch";
+import API, { errorMessage } from "../services/api";
+import { count, dateTime } from "../utils/format";
+import { Alert, Empty, PageHeader, Pagination, SearchBox, StatCard, TypeBadge } from "../components/ui";
 
-import { useEffect, useMemo, useState } from "react";
-import {
-    RefreshCw,
-    Search,
-    ArrowDownToLine,
-    ArrowUpFromLine,
-    History
-} from "lucide-react";
-
-import API from "../services/api";
+// Turn the chosen local dates into exact start and end instants
+const dayStart = (d) => (d ? new Date(`${d}T00:00:00`).toISOString() : "");
+const dayEnd = (d) => (d ? new Date(`${d}T23:59:59.999`).toISOString() : "");
 
 function Transactions() {
-    const [transactions, setTransactions] = useState([]);
-    const [search, setSearch] = useState("");
-    const [filter, setFilter] = useState("ALL");
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState("");
+    const toast = useToast();
+    const [filters, setFilters] = useState({ search: "", type: "", from: "", to: "" });
+    const [page, setPage] = useState(1);
 
-    // Fetch transaction history
-    const fetchTransactions = async () => {
+    const query = {
+        search: filters.search, type: filters.type,
+        from: dayStart(filters.from), to: dayEnd(filters.to)
+    };
+    const { data, error, loading, reload } = useFetch("/stock/transactions", { ...query, page, limit: 15 });
+    const rows = data?.data || [];
+    const summary = data?.summary;
+
+    const setFilter = (key, value) => {
+        setFilters({ ...filters, [key]: value });
+        setPage(1);
+    };
+
+    const exportCsv = async () => {
         try {
-            setLoading(true);
-            setError("");
-
-            const response = await API.get("/stock/transactions");
-
-            setTransactions(response.data.data || []);
-
+            const response = await API.get("/stock/transactions/export", { params: query, responseType: "blob" });
+            const url = URL.createObjectURL(response.data);
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = "stock-transactions.csv";
+            link.click();
+            URL.revokeObjectURL(url);
         } catch (err) {
-            setError(
-                err.response?.data?.message ||
-                "Unable to load transactions."
-            );
-        } finally {
-            setLoading(false);
+            toast(errorMessage(err, "Export failed."), "error");
         }
     };
 
-    useEffect(() => {
-        fetchTransactions();
-    }, []);
-
-    // Search and filter transactions
-    const filteredTransactions = useMemo(() => {
-        return transactions.filter((item) => {
-            const searchText = search.toLowerCase();
-
-            const matchesSearch =
-                item.productName?.toLowerCase().includes(searchText) ||
-                item.sku?.toLowerCase().includes(searchText) ||
-                item.note?.toLowerCase().includes(searchText);
-
-            const matchesFilter =
-                filter === "ALL" || item.type === filter;
-
-            return matchesSearch && matchesFilter;
-        });
-    }, [transactions, search, filter]);
-
-    const stockInCount = transactions.filter(
-        (item) => item.type === "IN"
-    ).length;
-
-    const stockOutCount = transactions.filter(
-        (item) => item.type === "OUT"
-    ).length;
-
-    const totalStockIn = transactions
-        .filter((item) => item.type === "IN")
-        .reduce((total, item) => total + item.quantity, 0);
-
-    const totalStockOut = transactions
-        .filter((item) => item.type === "OUT")
-        .reduce((total, item) => total + item.quantity, 0);
-
     return (
-        <div className="transactions-page">
-
-            {/* Heading */}
-            <div className="page-heading">
-                <div>
-                    <h1>Transactions</h1>
-                    <p>Track all inventory stock movements.</p>
-                </div>
-
-                <button
-                    className="refresh-btn"
-                    onClick={fetchTransactions}
-                    disabled={loading}
-                >
-                    <RefreshCw size={17} />
-                    Refresh
+        <>
+            <PageHeader title="Transactions" subtitle="Every stock movement, who made it and when" onRefresh={reload} loading={loading}>
+                <button type="button" className="btn primary" onClick={exportCsv} disabled={!rows.length}>
+                    <Download size={16} /> Export CSV
                 </button>
+            </PageHeader>
+            <Alert>{error}</Alert>
+
+            <div className="stats">
+                <StatCard icon={History} label="Transactions" value={count(data?.total)} />
+                <StatCard icon={ArrowDownToLine} label="Stock In" tone="green"
+                    value={count(summary?.IN.units)} note={`Records: ${count(summary?.IN.count)}`} />
+                <StatCard icon={ArrowUpFromLine} label="Stock Out" tone="orange"
+                    value={count(summary?.OUT.units)} note={`Records: ${count(summary?.OUT.count)}`} />
             </div>
 
-            {error && (
-                <div className="transaction-error">{error}</div>
-            )}
-
-            {/* Summary Cards */}
-            <div className="transaction-summary">
-
-                <div className="transaction-summary-card">
-                    <History size={25} />
-                    <div>
-                        <h3>{transactions.length}</h3>
-                        <p>Total Transactions</p>
-                    </div>
-                </div>
-
-                <div className="transaction-summary-card">
-                    <ArrowDownToLine size={25} />
-                    <div>
-                        <h3>{stockInCount}</h3>
-                        <p>Stock In Records</p>
-                        <small>{totalStockIn} units added</small>
-                    </div>
-                </div>
-
-                <div className="transaction-summary-card">
-                    <ArrowUpFromLine size={25} />
-                    <div>
-                        <h3>{stockOutCount}</h3>
-                        <p>Stock Out Records</p>
-                        <small>{totalStockOut} units removed</small>
-                    </div>
-                </div>
-
-            </div>
-
-            {/* Search and Filter */}
-            <div className="transaction-toolbar">
-
-                <div className="transaction-search">
-                    <Search size={18} />
-
-                    <input
-                        type="text"
-                        placeholder="Search product, SKU or note..."
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
-                    />
-                </div>
-
-                <select
-                    value={filter}
-                    onChange={(e) => setFilter(e.target.value)}
-                >
-                    <option value="ALL">All Transactions</option>
+            <div className="toolbar">
+                <SearchBox value={filters.search} onChange={(v) => setFilter("search", v)} placeholder="Search product, SKU, note or user..." />
+                <select value={filters.type} onChange={(e) => setFilter("type", e.target.value)} aria-label="Type">
+                    <option value="">All movements</option>
                     <option value="IN">Stock In</option>
                     <option value="OUT">Stock Out</option>
                 </select>
-
+                <label className="date-field">From
+                    <input type="date" value={filters.from} max={filters.to || undefined} onChange={(e) => setFilter("from", e.target.value)} />
+                </label>
+                <label className="date-field">To
+                    <input type="date" value={filters.to} min={filters.from || undefined} onChange={(e) => setFilter("to", e.target.value)} />
+                </label>
             </div>
 
-            {/* Transactions Table */}
-            <div className="transaction-table-card">
-
-                <div className="transaction-table-heading">
-                    <h2>Transaction History</h2>
-                    <span>
-                        {filteredTransactions.length} records
-                    </span>
-                </div>
-
-                {loading ? (
-                    <p className="transaction-empty">
-                        Loading transactions...
-                    </p>
-                ) : filteredTransactions.length === 0 ? (
-                    <div className="transaction-empty">
-                        <History size={40} />
-                        <h3>No transactions found</h3>
-                        <p>Try changing your search or filter.</p>
-                    </div>
+            <section className="card">
+                {!data ? (
+                    <p className="empty">{loading ? "Loading transactions..." : "Transactions could not be loaded."}</p>
+                ) : rows.length === 0 ? (
+                    <Empty icon={History} title="No transactions found">Try changing the search or filters.</Empty>
                 ) : (
-
-                    <div className="transaction-table-responsive">
-
-                        <table>
+                    <>
+                        <table className="table">
                             <thead>
                                 <tr>
-                                    <th>Product</th>
-                                    <th>SKU</th>
-                                    <th>Movement</th>
-                                    <th>Quantity</th>
-                                    <th>Previous Stock</th>
-                                    <th>New Stock</th>
-                                    <th>Reason</th>
-                                    <th>Date</th>
+                                    <th>Date</th><th>Product</th><th>SKU</th><th>Movement</th><th>Quantity</th>
+                                    <th>Stock</th><th>Reason</th><th>By</th>
                                 </tr>
                             </thead>
-
                             <tbody>
-                                {filteredTransactions.map((item) => (
-                                    <tr key={item._id}>
-
-                                        <td>
-                                            <strong>{item.productName}</strong>
-                                        </td>
-
-                                        <td>{item.sku}</td>
-
-                                        <td>
-                                            <span className={
-                                                item.type === "IN"
-                                                    ? "transaction-type in"
-                                                    : "transaction-type out"
-                                            }>
-                                                {item.type === "IN"
-                                                    ? "Stock In"
-                                                    : "Stock Out"}
-                                            </span>
-                                        </td>
-
-                                        <td>
-                                            <strong>{item.quantity}</strong>
-                                        </td>
-
-                                        <td>{item.previousQuantity}</td>
-
-                                        <td>{item.newQuantity}</td>
-
-                                        <td>{item.note || "-"}</td>
-
-                                        <td>
-                                            {new Date(
-                                                item.createdAt
-                                            ).toLocaleString("en-IN")}
-                                        </td>
-
+                                {rows.map((t) => (
+                                    <tr key={t._id}>
+                                        <td data-label="Date">{dateTime(t.createdAt)}</td>
+                                        <td data-label="Product"><strong>{t.productName}</strong></td>
+                                        <td data-label="SKU">{t.sku}</td>
+                                        <td data-label="Movement"><TypeBadge type={t.type} /></td>
+                                        <td data-label="Quantity">{t.quantity}</td>
+                                        <td data-label="Stock">{t.previousQuantity} → {t.newQuantity}</td>
+                                        <td data-label="Reason" className="wrap">{t.note || "-"}</td>
+                                        <td data-label="By">{t.performedByName || "-"}</td>
                                     </tr>
                                 ))}
                             </tbody>
                         </table>
-
-                    </div>
+                        <Pagination page={data.page} pages={data.pages} onChange={setPage} />
+                    </>
                 )}
-
-            </div>
-
-        </div>
+            </section>
+        </>
     );
 }
 

@@ -1,24 +1,27 @@
-
 const mongoose = require("mongoose");
 
-const connectDB = async () => {
+let supportsTransactions = false;
+
+const connectDB = async (uri = process.env.MONGO_URI) => {
+    await mongoose.connect(uri);
+
+    // Atlas and replica sets support transactions; a single local mongod does not
+    const hello = await mongoose.connection.db.admin().command({ hello: 1 });
+    supportsTransactions = Boolean(hello.setName || hello.msg === "isdbgrid");
+
+    console.log(`MongoDB connected: ${mongoose.connection.host}`);
+};
+
+// Run several writes as one unit whenever the database allows it
+const runAtomic = async (work) => {
+    if (!supportsTransactions) return work(null);
+
+    const session = await mongoose.startSession();
     try {
-        if (!process.env.MONGO_URI) {
-            throw new Error("MONGO_URI is missing in environment variables");
-        }
-
-        const connection = await mongoose.connect(
-            process.env.MONGO_URI
-        );
-
-        console.log(
-            `MongoDB connected: ${connection.connection.host}`
-        );
-
-    } catch (error) {
-        console.error("MongoDB connection failed:", error.message);
-        process.exit(1);
+        return await session.withTransaction(() => work(session));
+    } finally {
+        await session.endSession();
     }
 };
 
-module.exports = connectDB;
+module.exports = { connectDB, runAtomic };

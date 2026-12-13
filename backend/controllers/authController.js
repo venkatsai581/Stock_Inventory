@@ -1,192 +1,70 @@
-const User = require("../models/User");
 const jwt = require("jsonwebtoken");
+const User = require("../models/User");
+const HttpError = require("../utils/httpError");
 
-// Generate JWT token
-const generateToken = (user) => {
-    return jwt.sign(
-        {
-            id: user._id,
-            role: user.role
-        },
-        process.env.JWT_SECRET,
-        {
-            expiresIn: "1d"
-        }
-    );
-};
-
-// Register the first Admin account
-const registerAdmin = async (req, res) => {
-    try {
-        const { name, email, password } = req.body;
-
-        if (!name || !email || !password) {
-            return res.status(400).json({
-                success: false,
-                message: "Please provide name, email and password"
-            });
-        }
-
-        if (password.length < 6) {
-            return res.status(400).json({
-                success: false,
-                message: "Password must contain at least 6 characters"
-            });
-        }
-
-        // Allow initial registration only when no users exist
-        const existingUsers = await User.countDocuments();
-
-        if (existingUsers > 0) {
-            return res.status(403).json({
-                success: false,
-                message: "Admin account already exists. Registration is closed."
-            });
-        }
-
-        const user = await User.create({
-            name,
-            email,
-            password,
-            role: "admin"
-        });
-
-        const token = generateToken(user);
-
-        res.status(201).json({
-            success: true,
-            message: "Admin account created successfully",
-            token,
-            user: {
-                id: user._id,
-                name: user.name,
-                email: user.email,
-                role: user.role
-            }
-        });
-    } catch (error) {
-        res.status(500).json({
-            success: false,
-            message: error.message
-        });
-    }
-};
-
-// Login Admin or Staff
-const loginUser = async (req, res) => {
-    try {
-        const { email, password } = req.body;
-
-        if (!email || !password) {
-            return res.status(400).json({
-                success: false,
-                message: "Please provide email and password"
-            });
-        }
-
-        const user = await User.findOne({
-            email: email.toLowerCase().trim()
-        });
-
-        if (!user || !(await user.comparePassword(password))) {
-            return res.status(401).json({
-                success: false,
-                message: "Invalid email or password"
-            });
-        }
-
-        const token = generateToken(user);
-
-        res.status(200).json({
-            success: true,
-            message: "Login successful",
-            token,
-            user: {
-                id: user._id,
-                name: user.name,
-                email: user.email,
-                role: user.role
-            }
-        });
-    } catch (error) {
-        res.status(500).json({
-            success: false,
-            message: error.message
-        });
-    }
-};
-
-const getMe = async (req, res) => {
-    res.status(200).json({
-        success: true,
-        user: {
-            id: req.user._id,
-            name: req.user.name,
-            email: req.user.email,
-            role: req.user.role
-        }
+const signToken = (user) =>
+    jwt.sign({ id: user._id, tv: user.tokenVersion }, process.env.JWT_SECRET, {
+        algorithm: "HS256",
+        expiresIn: process.env.JWT_EXPIRES_IN || "8h"
     });
+
+const session = (res, user, status, message) =>
+    res.status(status).json({
+        success: true,
+        message,
+        token: signToken(user),
+        user: user.toPublic()
+    });
+
+// Tells the login screen whether the first admin still has to be created
+const getStatus = async (req, res) => {
+    res.json({ success: true, setupRequired: !(await User.exists({})) });
 };
 
-// Admin creates a Staff account
-const createStaff = async (req, res) => {
+let creatingAdmin = false;
+
+const registerAdmin = async (req, res) => {
+    // The flag stops two simultaneous requests from both becoming admin
+    if (creatingAdmin || (await User.exists({}))) {
+        throw new HttpError(403, "Admin account already exists. Registration is closed.");
+    }
+
+    creatingAdmin = true;
     try {
-        const { name, email, password } = req.body;
-
-        if (!name || !email || !password) {
-            return res.status(400).json({
-                success: false,
-                message: "Please provide name, email and password"
-            });
-        }
-
-        if (password.length < 6) {
-            return res.status(400).json({
-                success: false,
-                message: "Password must contain at least 6 characters"
-            });
-        }
-
-        const existingUser = await User.findOne({
-            email: email.toLowerCase().trim()
-        });
-
-        if (existingUser) {
-            return res.status(409).json({
-                success: false,
-                message: "Email already registered"
-            });
-        }
-
-        const staff = await User.create({
-            name,
-            email,
-            password,
-            role: "staff"
-        });
-
-        res.status(201).json({
-            success: true,
-            message: "Staff account created successfully",
-            user: {
-                id: staff._id,
-                name: staff.name,
-                email: staff.email,
-                role: staff.role
-            }
-        });
-
-    } catch (error) {
-        res.status(500).json({
-            success: false,
-            message: error.message
-        });
+        const user = await User.create({ ...req.data, role: "admin" });
+        session(res, user, 201, "Admin account created successfully");
+    } finally {
+        creatingAdmin = false;
     }
 };
 
-module.exports = {
-    registerAdmin,
-    loginUser,
-    getMe,
-    createStaff
+const loginUser = async (req, res) => {
+    const { email, password } = req.data;
+    const user = await User.findOne({ email }).select("+password");
+
+    if (!user || !user.isActive || !(await user.comparePassword(password))) {
+        throw new HttpError(401, "Invalid email or password");
+    }
+
+    session(res, user, 200, "Login successful");
 };
+
+const getMe = (req, res) => {
+    res.json({ success: true, user: req.user.toPublic() });
+};
+
+const changePassword = async (req, res) => {
+    const user = await User.findById(req.user._id).select("+password");
+
+    if (!(await user.comparePassword(req.data.currentPassword))) {
+        throw new HttpError(400, "Current password is incorrect");
+    }
+
+    user.password = req.data.newPassword;
+    user.tokenVersion += 1;
+    await user.save();
+
+    session(res, user, 200, "Password changed successfully");
+};
+
+module.exports = { getStatus, registerAdmin, loginUser, getMe, changePassword };
