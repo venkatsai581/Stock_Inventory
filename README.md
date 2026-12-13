@@ -59,6 +59,7 @@ the same transaction. In production the Express server also serves the built Rea
 
 <p><img src="docs/screenshots/login.png" alt="Login" width="560"> <img src="docs/screenshots/mobile.png" alt="Phone view" width="200"></p>
 
+<<<<<<< HEAD
 ## AI development experience
 <!-- FILL IN BEFORE SUBMITTING: describe your own use of Code0. Delete these comments. -->
 **How I used Code0:** _[2 to 4 sentences: when you used it, what you asked, how you checked its output]_
@@ -70,6 +71,25 @@ the same transaction. In production the Express server also serves the built Rea
 
 **Other AI assistance:** Claude (by Anthropic) reviewed the project and made the version 2.0 changes:
 security fixes, safe stock updates, staff accounts, the responsive interface, automated tests and this documentation.
+=======
+## AI Development Experience
+
+**AI-Assisted Development with Code0:** Used Code0 as an AI-powered development environment throughout the StockPilot project to understand the MERN stack architecture, develop and refine application features, inspect code, debug issues, and improve overall code quality.
+
+**Key Areas of AI-Assisted Development:**
+
+1. **Project Architecture and Planning:** Worked with Code0 to understand the project structure, organize backend and frontend components, and plan the development of the Inventory and Stock Management System.
+
+2. **Backend Development:** Worked with Code0 to develop and refine Express.js APIs, MongoDB integration, product CRUD operations, stock management, JWT authentication, password hashing, and Admin/Staff role-based access control.
+
+3. **Frontend Development:** Worked with Code0 to build React components and pages, including the dashboard, product management, stock management, transaction history, login, protected routes, and API integration.
+
+4. **Debugging and Code Improvement:** Worked with Code0 to identify and resolve development issues, review backend and frontend code, improve validation and authorization, and refine application functionality.
+
+5. **Testing and Code Review:** Used Code0 to review the overall application, identify potential bugs, security concerns, and incomplete features, and guide improvements based on the review findings.
+
+**AI Development Tool:** Code0 – AI-assisted application development, code generation, debugging, code analysis, and code review.
+>>>>>>> b4570dfc2677d9646097b5823ff9296fa50ec1dc
 
 ## Setup and installation
 Requirements: Node.js 22.12 or newer and a MongoDB Atlas cluster.
