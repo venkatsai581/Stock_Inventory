@@ -59,18 +59,6 @@ the same transaction. In production the Express server also serves the built Rea
 
 <p><img src="docs/screenshots/login.png" alt="Login" width="560"> <img src="docs/screenshots/mobile.png" alt="Phone view" width="200"></p>
 
-<<<<<<< HEAD
-## AI development experience
-<!-- FILL IN BEFORE SUBMITTING: describe your own use of Code0. Delete these comments. -->
-**How I used Code0:** _[2 to 4 sentences: when you used it, what you asked, how you checked its output]_
-
-**Tasks where I used Code0:**
-1. _[Task, what Code0 produced, what you changed]_
-2. _[Task]_
-3. _[Task]_
-
-**Other AI assistance:** Claude (by Anthropic) reviewed the project and made the version 2.0 changes:
-security fixes, safe stock updates, staff accounts, the responsive interface, automated tests and this documentation.
 =======
 ## AI Development Experience
 
