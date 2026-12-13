@@ -4,6 +4,16 @@ StockPilot is a web application for small businesses to track products and stock
 coming in and going out, admins manage the catalog and accounts, and the dashboard shows what needs
 restocking.
 
+## Live demo
+| What | Link |
+|---|---|
+| Application (frontend on Netlify) | https://stockvsk.netlify.app |
+| API server (backend on Render) | https://stock-inventory-9sxz.onrender.com |
+| API health check | https://stock-inventory-9sxz.onrender.com/api/health |
+
+Open the application link to use StockPilot. The Render address serves only the API. It runs on a free
+plan, so the first request after a quiet period may take about a minute.
+
 ## Features and functionality
 - **Secure login** with JWT, hashed passwords and a limit on failed attempts
 - **Two roles:** Admin and Staff
@@ -46,7 +56,10 @@ flowchart LR
 ```
 
 A stock movement is checked and applied in one database operation, and its history record is saved in
-the same transaction. In production the Express server also serves the built React app.
+the same transaction.
+
+In the live deployment, Netlify serves the React app, which calls the Express API on Render, which
+connects to MongoDB Atlas. For a single-server setup, Express can also serve the built React app itself.
 
 ## Screenshots
 | Dashboard | Products |
@@ -59,7 +72,6 @@ the same transaction. In production the Express server also serves the built Rea
 
 <p><img src="docs/screenshots/login.png" alt="Login" width="560"> <img src="docs/screenshots/mobile.png" alt="Phone view" width="200"></p>
 
-=======
 ## AI Development Experience
 
 **AI-Assisted Development with Code0:** Used Code0 as an AI-powered development environment throughout the StockPilot project to understand the MERN stack architecture, develop and refine application features, inspect code, debug issues, and improve overall code quality.
@@ -77,13 +89,12 @@ the same transaction. In production the Express server also serves the built Rea
 5. **Testing and Code Review:** Used Code0 to review the overall application, identify potential bugs, security concerns, and incomplete features, and guide improvements based on the review findings.
 
 **AI Development Tool:** Code0 – AI-assisted application development, code generation, debugging, code analysis, and code review.
->>>>>>> b4570dfc2677d9646097b5823ff9296fa50ec1dc
 
 ## Setup and installation
 Requirements: Node.js 22.12 or newer and a MongoDB Atlas cluster.
 
-    git clone https://github.com/venkatsai581/StockPilot.git
-    cd StockPilot
+    git clone https://github.com/venkatsai581/Stock_Inventory.git
+    cd Stock_Inventory
     npm run setup
 
 Copy `backend/.env.example` to `backend/.env` (Windows: `copy backend\.env.example backend\.env`), then set:
@@ -109,6 +120,23 @@ Production:
 Open http://localhost:5000. When hosting, also set `NODE_ENV=production`, `CLIENT_URL` to your site
 address and `TRUST_PROXY=1` behind a proxy. Create the admin account right after deploying.
 
+## Deployment (Netlify and Render)
+
+**Backend on Render** (Web Service):
+
+| Setting | Value |
+|---|---|
+| Root Directory | `backend` |
+| Build Command | `npm install` |
+| Start Command | `npm start` |
+
+Environment variables: `MONGO_URI`, `JWT_SECRET`, `NODE_ENV=production`, `TRUST_PROXY=1` and
+`CLIENT_URL=https://stockvsk.netlify.app` (no `/` at the end). In MongoDB Atlas, allow Render to connect
+under Network Access.
+
+**Frontend on Netlify:** build settings come from `netlify.toml`. Set the environment variable
+`VITE_API_URL=https://stock-inventory-9sxz.onrender.com/api`, then deploy.
+
 ## Tests
 
     npm test
@@ -127,7 +155,7 @@ All routes start with `/api`. Send `Authorization: Bearer <token>` except where 
 | `GET/POST /categories`, `PUT/DELETE /categories/:id` | Categories (same for `/suppliers`) |
 | `POST /stock/in`, `POST /stock/out` | Stock movements |
 | `GET /stock/transactions`, `GET /stock/transactions/export` | History and CSV |
-| `GET /dashboard/stats`, `GET /health` | Dashboard; health check (public) |
+| `GET /dashboard/stats`, `GET /health` | Dashboard stats; health check (public) |
 
 ## Folder structure
 
