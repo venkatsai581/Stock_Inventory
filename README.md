@@ -1,95 +1,111 @@
-# StockPilot
+# StockPilot: Inventory and Stock Management System
 
-Inventory and stock management with React (Vite), Node.js/Express, MongoDB Atlas and JWT login.
+StockPilot is a web application for small businesses to track products and stock. Staff record stock
+coming in and going out, admins manage the catalog and accounts, and the dashboard shows what needs
+restocking.
 
-## Features
-- Admin and Staff roles; admin manages staff accounts
-- Products with search, filters and stock status
-- Stock In / Stock Out that cannot oversell, with full history (who, when, why)
-- Categories and suppliers with contact details
-- Dashboard with low-stock alerts and value by category
-- Transaction filters, pages and CSV export
-- Works on desktop, tablet and phone
+## Features and functionality
+- **Secure login** with JWT, hashed passwords and a limit on failed attempts
+- **Two roles:** Admin and Staff
+- **Products:** add, edit, delete, search and filter by category, supplier or stock level
+- **Stock In / Stock Out:** cannot go below zero, even with simultaneous users
+- **Transaction history:** who, when and why, with date filters and CSV export
+- **Dashboard:** totals, inventory value, low-stock alerts and value by category
+- **Categories and suppliers** with contact details
+- **Staff accounts:** create, disable and reset passwords
+- **Responsive** layout for desktop, tablet and phone
 
 | Action | Admin | Staff |
 |---|---|---|
-| View everything except staff accounts | Yes | Yes |
+| View dashboard, products, categories, suppliers and history | Yes | Yes |
 | Stock In / Stock Out, export CSV | Yes | Yes |
 | Add, edit, delete products, categories, suppliers | Yes | No |
 | Manage staff accounts | Yes | No |
 
-## 1. Before you start
-**Secure your database first.** The old repository published `backend/.env`.
-1. Atlas > Database Access > your user > Edit > set a new password.
-2. Atlas > Network Access: allow only the addresses that need it, not `0.0.0.0/0`, if you can.
-3. Use a brand new `JWT_SECRET` (step 3 below).
+## Technologies used
+| Layer | Technology |
+|---|---|
+| Frontend | React 19, Vite, React Router, Axios, Recharts, Lucide icons, CSS |
+| Backend | Node.js, Express 5, express-validator, Helmet, CORS, express-rate-limit |
+| Database | MongoDB Atlas, Mongoose |
+| Authentication | JSON Web Tokens, bcrypt |
+| Testing | Node test runner, mongodb-memory-server |
 
-Install **Node.js 22.12 or newer** from nodejs.org.
+## Application architecture
 
-## 2. Install
-Unzip, open a terminal in the `stockpilot` folder:
+```mermaid
+flowchart LR
+    U[Admin or Staff browser] --> F[React single page app]
+    F -->|REST /api with JWT| S[Express server]
+    subgraph S_layers [Backend]
+      S --> M[Security, authentication, role and validation checks]
+      M --> C[Controllers]
+      C --> D[Mongoose models]
+    end
+    D --> DB[(MongoDB Atlas)]
+```
 
+A stock movement is checked and applied in one database operation, and its history record is saved in
+the same transaction. In production the Express server also serves the built React app.
+
+## Screenshots
+| Dashboard | Products |
+|---|---|
+| ![Dashboard](docs/screenshots/dashboard.png) | ![Products](docs/screenshots/products.png) |
+| **Stock Management** | **Transactions** |
+| ![Stock management](docs/screenshots/stock.png) | ![Transactions](docs/screenshots/transactions.png) |
+| **Suppliers** | **Staff Accounts** |
+| ![Suppliers](docs/screenshots/suppliers.png) | ![Staff accounts](docs/screenshots/staff.png) |
+
+<p><img src="docs/screenshots/login.png" alt="Login" width="560"> <img src="docs/screenshots/mobile.png" alt="Phone view" width="200"></p>
+
+## AI Development Experience
+
+**AI-Assisted Development with Code0:** Used Code0 as an AI-powered development environment throughout the StockPilot project to understand the MERN stack architecture, develop and refine application features, inspect code, debug issues, and improve overall code quality.
+
+**Key Areas of AI-Assisted Development:**
+
+1. **Project Architecture and Planning:** Worked with Code0 to understand the project structure, organize backend and frontend components, and plan the development of the Inventory and Stock Management System.
+
+2. **Backend Development:** Worked with Code0 to develop and refine Express.js APIs, MongoDB integration, product CRUD operations, stock management, JWT authentication, password hashing, and Admin/Staff role-based access control.
+
+3. **Frontend Development:** Worked with Code0 to build React components and pages, including the dashboard, product management, stock management, transaction history, login, protected routes, and API integration.
+
+4. **Debugging and Code Improvement:** Worked with Code0 to identify and resolve development issues, review backend and frontend code, improve validation and authorization, and refine application functionality.
+
+5. **Testing and Code Review:** Used Code0 to review the overall application, identify potential bugs, security concerns, and incomplete features, and guide improvements based on the review findings.
+
+**AI Development Tool:** Code0 – AI-assisted application development, code generation, debugging, code analysis, and code review.
+
+## Setup and installation
+Requirements: Node.js 22.12 or newer and a MongoDB Atlas cluster.
+
+    git clone https://github.com/venkatsai581/StockPilot.git
+    cd StockPilot
     npm run setup
 
-## 3. Configure
-Windows:
+Copy `backend/.env.example` to `backend/.env` (Windows: `copy backend\.env.example backend\.env`), then set:
 
-    copy backend\.env.example backend\.env
+- `MONGO_URI`: your Atlas connection string, with a database name before the `?`
+- `JWT_SECRET`: the output of `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`
 
-macOS / Linux:
-
-    cp backend/.env.example backend/.env
-
-Edit `backend/.env`:
-
-- `MONGO_URI`: your Atlas string with the **new** password.
-  **To keep your existing data:** your old string had no database name, so the data is in `test`.
-  Use `...mongodb.net/test?...`. For a fresh start use `...mongodb.net/stockpilot?...`.
-- `JWT_SECRET`: run this and paste the output:
-
-      node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
-
-Back up the database before the first run if the data matters. On startup the app registers your
-existing categories and suppliers, and merges spellings that differ only in capital letters.
-
-## 4. Run (development)
+## Running the application
+Development:
 
     npm run dev
 
-Open http://localhost:5173.
+Open http://localhost:5173. With an empty database, the first screen creates the admin account.
 
-- **Empty database:** the first screen creates your admin account.
-- **Existing data:** login with your existing account.
-- **Forgot the password:** `npm run create-admin -- "Your Name" you@example.com "NewPassword123"`
-- **Sample products:** `npm run seed` (only adds them if there are no products)
+- Sample products: `npm run seed`
+- Create an admin or reset its password: `npm run create-admin -- "Name" you@example.com "Password123"`
 
-## 5. Run (production)
+Production:
 
     npm run build
     npm start
 
-Open http://localhost:5000. One server now serves both the website and the API.
-
-### Hosting (for example on Render)
-1. Push the project to GitHub and create a **Web Service** from it.
-2. Build command: `npm run setup && npm run build`. Start command: `npm start`.
-3. Environment variables: `MONGO_URI`, `JWT_SECRET`, `NODE_ENV=production`, `TRUST_PROXY=1`,
-   `CLIENT_URL=https://your-app-address`. If the build skips Vite, add `NPM_CONFIG_PRODUCTION=false`.
-4. Allow the host to connect in Atlas > Network Access.
-5. Open the site **immediately** and create the admin: with an empty database, the first visitor can.
-
-## 6. Replace your GitHub repository
-Do step 1 first. Deleting `.env` in a new commit does not remove it from history, so start a clean
-history. This **overwrites** the repository, so keep a copy of the old folder. From the unzipped folder:
-
-    git init -b main
-    git add .
-    git status          (check that no .env or node_modules is listed)
-    git commit -m "StockPilot 2.0"
-    git remote add origin https://github.com/venkatsai581/Stock_Inventory.git
-    git push --force origin main
-
-If your old branch is `master`, delete it on GitHub too (Settings > set `main` as default first).
+Open http://localhost:5000. When hosting, also set `NODE_ENV=production`, `CLIENT_URL` to your site
+address and `TRUST_PROXY=1` behind a proxy. Create the admin account right after deploying.
 
 ## Tests
 
