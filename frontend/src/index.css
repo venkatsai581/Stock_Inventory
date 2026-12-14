@@ -157,3 +157,8 @@ main > * { margin-bottom: 18px; }
     .toolbar select, .date-field { flex: 1 1 100%; max-width: none; }
     .date-field input { flex: 1; }
 }
+
+/* Demo logins on the login page */
+.demo-logins { display: flex; flex-direction: column; gap: 8px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
+.demo-logins p { color: var(--muted); font-size: 12.5px; text-align: center; }
+.demo-logins .btn { justify-content: space-between; flex-wrap: wrap; white-space: normal; font-weight: 400; }

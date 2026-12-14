@@ -5,6 +5,12 @@ import useFetch from "../hooks/useFetch";
 import API, { errorMessage } from "../services/api";
 import { Alert } from "../components/ui";
 
+// Public demo accounts, shown so reviewers can try the app. Never list real accounts here.
+const DEMO_ACCOUNTS = [
+    { role: "Admin", email: "admin@stockpilot.com", password: "Admin123" },
+    { role: "Staff", email: "staff@stockpilot.com", password: "Staff123" }
+];
+
 const Login = () => {
     const { startSession } = useAuth();
     const status = useFetch("/auth/status");
@@ -71,6 +77,21 @@ const Login = () => {
                         {busy ? "Please wait..." : setup ? "Create admin account" : "Login"}
                     </button>
                 </form>
+
+                {!setup && !status.loading && (
+                    <div className="demo-logins">
+                        <p>Demo logins (click to fill)</p>
+                        {DEMO_ACCOUNTS.map(({ role, email, password }) => (
+                            <button key={role} type="button" className="btn" onClick={() => {
+                                setForm({ ...form, email, password });
+                                setError("");
+                            }}>
+                                <strong>{role}</strong>
+                                <span>{email} / {password}</span>
+                            </button>
+                        ))}
+                    </div>
+                )}
             </div>
         </div>
     );

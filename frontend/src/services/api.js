@@ -4,7 +4,7 @@ export const TOKEN_KEY = "stockpilot_token";
 
 const API = axios.create({
     baseURL: import.meta.env.VITE_API_URL || "/api",
-    timeout: 20000
+    timeout: 90000
 });
 
 // Automatically attach the JWT to every request
